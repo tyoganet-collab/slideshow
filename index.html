@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lumina — Fullscreen Photo Slideshow</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            obsidian: '#0b0d10',
+            surface: '#13161c',
+            accent: {
+              DEFAULT: '#6366f1',
+              hover: '#818cf8',
+              soft: 'rgba(99, 102, 241, 0.14)',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Base Dark Obsidian Aesthetic */
+    html, body {
+      background-color: #0b0d10;
+      color: #f3f4f6;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    /* Subtle custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0d10;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    /* Glassmorphic surfaces */
+    .glass {
+      background: rgba(19, 22, 28, 0.72);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-strong {
+      background: rgba(11, 13, 16, 0.82);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* Dropzone highlight */
+    .dropzone-active {
+      border-color: #6366f1 !important;
+      background: rgba(99, 102, 241, 0.08) !important;
+      box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15);
+    }
+
+    /* Slideshow Layers */
+    .slide-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .slide-layer.active {
+      opacity: 1;
+      z-index: 2;
+    }
+
+    .slide-layer img {
+      width: 100%;
+      height: 100%;
+      will-change: transform, opacity;
+      transform-origin: center center;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    /* Subtle Ken Burns Animation */
+    @keyframes kenBurnsZoomIn {
+      0% { transform: scale(1) translate3d(0, 0, 0); }
+      100% { transform: scale(1.09) translate3d(-1%, -0.8%, 0); }
+    }
+    @keyframes kenBurnsZoomOut {
+      0% { transform: scale(1.09) translate3d(1%, -0.5%, 0); }
+      100% { transform: scale(1) translate3d(0, 0, 0); }
+    }
+
+    .ken-burns-in {
+      animation: kenBurnsZoomIn var(--slide-duration, 6s) ease-out forwards;
+    }
+    .ken-burns-out {
+      animation: kenBurnsZoomOut var(--slide-duration, 6s) ease-out forwards;
+    }
+
+    /* Controls Auto-Hide */
+    .controls-overlay {
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+    .controls-hidden .controls-overlay {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .controls-hidden .controls-top {
+      transform: translateY(-12px);
+    }
+    .controls-hidden .controls-bottom {
+      transform: translateY(12px);
+    }
+    .controls-hidden {
+      cursor: none;
+    }
+
+    /* Styled Range Slider */
+    input[type="range"].lumina-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"].lumina-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #818cf8;
+      cursor: pointer;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].lumina-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"].lumina-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border: none;
+      border-radius: 50%;
+      background: #818cf8;
+      cursor: pointer;
+    }
+
+    /* Toast Notification */
+    .toast-enter {
+      animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 16px) scale(0.96); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-obsidian text-gray-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Ambient subtle background glow -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+    <div class="absolute -top-40 -left-40 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl"></div>
+    <div class="absolute top-1/3 -right-40 w-96 h-96 bg-blue-600/8 rounded-full blur-3xl"></div>
+  </div>
+
+  <!-- =========================================================
+       HOME / SETUP VIEW
+  ========================================================== -->
+  <div id="homeView" class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex flex-col min-h-screen">
+
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-10">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="5" width="18" height="14" rx="3"></rect>
+            <circle cx="8.5" cy="10.5" r="1.5"></circle>
+            <path d="M21 15l-5-5L5 19"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-white">Lumina</h1>
+          <p class="text-xs sm:text-sm text-gray-400">Minimalist fullscreen photo slideshow</p>
+        </div>
+      </div>
+
+      <!-- Header Quick Actions -->
+      <div class="flex items-center gap-3">
+        <button id="openUrlsModalBtn" class="px-4 py-2.5 rounded-xl glass hover:bg-white/10 text-sm font-medium text-gray-200 transition flex items-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244"/>
+          </svg>
+          <span>Paste URLs</span>
+        </button>
+
+        <button id="startSlideshowBtn" disabled class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-600 text-sm font-medium text-white shadow-lg shadow-indigo-600/25 transition flex items-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z"/>
+          </svg>
+          <span>Start Fullscreen</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Local Folder Dropzone Card -->
+    <section id="dropzone" class="glass rounded-3xl border border-dashed border-white/15 p-8 sm:p-12 text-center transition-all duration-200 mb-8">
+      <div class="w-14 h-14 mx-auto mb-5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z"/>
+        </svg>
+      </div>
+      <h2 class="text-lg sm:text-xl font-medium text-white mb-2">Drop a folder or select photos</h2>
+      <p class="text-sm text-gray-400 max-w-md mx-auto mb-6">
+        Supports JPG, PNG, WebP, GIF, BMP, AVIF, and SVG. All local photos stay privately in your browser.
+      </p>
+
+      <div class="flex flex-wrap items-center justify-center gap-3">
+        <!-- Folder Picker Input -->
+        <label class="px-5 py-2.5 rounded-xl bg-white text-gray-900 hover:bg-gray-200 text-sm font-semibold transition cursor-pointer shadow-sm flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+          </svg>
+          <span>Select Local Folder</span>
+          <input id="folderInput" type="file" webkitdirectory directory multiple accept="image/*" class="hidden" />
+        </label>
+
+        <!-- Individual Files Picker -->
+        <label class="px-5 py-2.5 rounded-xl glass hover:bg-white/10 text-gray-200 text-sm font-medium transition cursor-pointer flex items-center gap-2">
+          <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+          </svg>
+          <span>Add Image Files</span>
+          <input id="filesInput" type="file" multiple accept="image/*" class="hidden" />
+        </label>
+      </div>
+
+      <!-- Loaded Status -->
+      <div id="statusBar" class="hidden mt-6 inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-xs sm:text-sm text-indigo-200">
+        <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+        <span id="statusText">0 photos loaded</span>
+      </div>
+    </section>
+
+    <!-- Loaded Photos Header & Toolbar -->
+    <section id="gallerySection" class="hidden flex-1 flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+        <div>
+          <h3 class="text-base font-medium text-white flex items-center gap-2">
+            <span>Preview Grid</span>
+            <span id="photoCountBadge" class="px-2 py-0.5 text-xs rounded-full bg-white/10 text-gray-300 font-normal">0</span>
+          </h3>
+          <p class="text-xs text-gray-400 mt-0.5">Click any photo to launch the fullscreen slideshow from that image.</p>
+        </div>
+
+        <button id="clearAllBtn" class="px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-xs font-medium text-red-300 transition cursor-pointer">
+          Clear All
+        </button>
+      </div>
+
+      <!-- Responsive Thumbnail Grid -->
+      <div id="thumbnailGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 pb-12"></div>
+    </section>
+
+    <!-- Empty State Hint -->
+    <footer class="mt-auto pt-8 text-center text-xs text-gray-500">
+      Shortcuts during slideshow:
+      <span class="inline-flex flex-wrap items-center justify-center gap-2 ml-1">
+        <kbd class="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-gray-400">Space</kbd> Play/Pause
+        <kbd class="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-gray-400">← / →</kbd> Prev/Next
+        <kbd class="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-gray-400">F</kbd> Fullscreen
+        <kbd class="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-gray-400">S</kbd> Shuffle
+        <kbd class="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-gray-400">Esc</kbd> Exit
+      </span>
+    </footer>
+  </div>
+
+  <!-- =========================================================
+       DIRECT IMAGE URLS MODAL
+  ========================================================== -->
+  <div id="urlsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="glass-strong rounded-3xl w-full max-w-xl overflow-hidden shadow-2xl border border-white/10">
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between px-6 py-4 border-b border-white/10">
+        <h2 class="text-base sm:text-lg font-semibold text-white">Paste Direct Image URLs</h2>
+        <button id="closeUrlsModalBtn" class="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition cursor-pointer" aria-label="Close modal">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-6 max-h-[75vh] overflow-y-auto space-y-4">
+        <p class="text-xs sm:text-sm text-gray-400">
+          Paste direct image links (one per line) to immediately add them to your slideshow.
+        </p>
+        <textarea id="urlListInput" rows="6" placeholder="https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=1600&#10;https://images.unsplash.com/photo-1469474968028-56623f02e42e?w=1600" class="w-full rounded-2xl bg-black/40 border border-white/10 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs sm:text-sm text-gray-100 p-4 outline-none transition placeholder:text-gray-600 font-mono"></textarea>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <button id="loadSampleUrlsBtn" class="text-xs text-indigo-400 hover:text-indigo-300 underline underline-offset-4 cursor-pointer">
+            Insert sample landscape URLs
+          </button>
+          <button id="importUrlsBtn" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white shadow-lg shadow-indigo-600/20 transition cursor-pointer">
+            Load URLs
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       FULLSCREEN SLIDESHOW STAGE
+  ========================================================== -->
+  <div id="slideshowOverlay" class="hidden fixed inset-0 z-50 bg-black overflow-hidden select-none">
+    <!-- Dual crossfade image layers -->
+    <div id="layerA" class="slide-layer"></div>
+    <div id="layerB" class="slide-layer"></div>
+
+    <!-- Subtle top/bottom gradients for legibility -->
+    <div class="controls-overlay pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent z-10"></div>
+    <div class="controls-overlay pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/80 to-transparent z-10"></div>
+
+    <!-- Top Bar Overlay -->
+    <div class="controls-overlay controls-top absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 sm:px-6 py-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <span id="slideCounter" class="px-3 py-1 rounded-full glass text-xs font-medium text-gray-200 tabular-nums shrink-0">1 / 1</span>
+        <span id="slideCaption" class="text-sm text-gray-100 font-medium truncate drop-shadow"></span>
+      </div>
+
+      <button id="exitSlideshowBtn" title="Exit Slideshow (Esc)" class="p-2.5 rounded-full glass hover:bg-white/15 text-gray-200 hover:text-white transition cursor-pointer shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Bottom Glassmorphic Controls Bar -->
+    <div class="controls-overlay controls-bottom absolute inset-x-0 bottom-5 z-20 flex justify-center px-3 sm:px-6">
+      <div class="glass-strong rounded-2xl px-3 sm:px-5 py-2.5 sm:py-3 flex flex-wrap items-center justify-center gap-2 sm:gap-3 shadow-2xl max-w-full">
+
+        <!-- Previous -->
+        <button id="prevBtn" title="Previous (←)" class="p-2 rounded-xl hover:bg-white/10 text-gray-200 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/>
+          </svg>
+        </button>
+
+        <!-- Play / Pause -->
+        <button id="playPauseBtn" title="Play / Pause (Space)" class="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition cursor-pointer">
+          <svg id="pauseIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+          </svg>
+          <svg id="playIcon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M8 5v14l11-7z"/>
+          </svg>
+        </button>
+
+        <!-- Next -->
+        <button id="nextBtn" title="Next (→)" class="p-2 rounded-xl hover:bg-white/10 text-gray-200 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/>
+          </svg>
+        </button>
+
+        <div class="hidden sm:block w-px h-6 bg-white/15 mx-1"></div>
+
+        <!-- Shuffle Toggle -->
+        <button id="shuffleBtn" title="Toggle Shuffle (S)" class="p-2 rounded-xl hover:bg-white/10 text-gray-400 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>
+          </svg>
+        </button>
+
+        <!-- Loop Toggle -->
+        <button id="loopBtn" title="Toggle Loop" class="p-2 rounded-xl bg-indigo-500/20 text-indigo-300 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 1l4 4-4 4M3 11V9a4 4 0 014-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/>
+          </svg>
+        </button>
+
+        <!-- Ken Burns Toggle -->
+        <button id="kenBurnsBtn" title="Toggle Ken Burns zoom/pan" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 text-indigo-300 text-xs font-medium transition cursor-pointer">
+          Motion
+        </button>
+
+        <!-- Fit Mode (Contain vs Cover) -->
+        <button id="fitModeBtn" title="Toggle Contain / Cover" class="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-gray-200 text-xs font-medium transition cursor-pointer">
+          Contain
+        </button>
+
+        <!-- Caption Toggle -->
+        <button id="captionToggleBtn" title="Show/Hide Filename Caption" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 text-indigo-300 text-xs font-medium transition cursor-pointer">
+          Caption
+        </button>
+
+        <!-- Interval Slider -->
+        <div class="flex items-center gap-2 pl-2 border-l border-white/15">
+          <input id="intervalSlider" type="range" min="2" max="30" step="1" value="6" class="lumina-slider w-20 sm:w-24" aria-label="Slide duration in seconds" />
+          <span id="intervalLabel" class="text-xs text-gray-300 tabular-nums w-7 text-right">6s</span>
+        </div>
+
+        <!-- Fullscreen Toggle -->
+        <button id="fullscreenToggleBtn" title="Toggle Fullscreen (F)" class="p-2 rounded-xl hover:bg-white/10 text-gray-200 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Progress Bar -->
+    <div class="absolute inset-x-0 bottom-0 h-1 bg-white/10 z-30">
+      <div id="progressBar" class="h-full bg-gradient-to-r from-indigo-500 to-blue-400 w-0"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] px-4 py-2.5 rounded-xl glass-strong text-sm text-gray-100 shadow-2xl border border-white/15"></div>
+
+  <script>
+    (() => {
+      // Allowed image extensions for local files
+      const VALID_EXTENSIONS = /\.(jpg|jpeg|png|webp|gif|bmp|avif|svg)$/i;
+
+      // Application State
+      const state = {
+        photos: [],          // { name, url, isObjectUrl }
+        playOrder: [],       // Array of indices into state.photos
+        orderPos: 0,         // Current position within playOrder
+        isPlaying: false,
+        intervalSec: 6,
+        isShuffle: false,
+        isLoop: true,
+        isKenBurns: true,
+        fitMode: 'contain',  // 'contain' | 'cover'
+        showCaption: true,
+        activeLayer: 'A',    // 'A' | 'B'
+        hideTimer: null,
+        progressRaf: null,
+        slideStartTime: 0,
+        elapsedBeforePause: 0,
+        kenBurnsToggle: true
+      };
+
+      // DOM References
+      const els = {
+        homeView: document.getElementById('homeView'),
+        dropzone: document.getElementById('dropzone'),
+        folderInput: document.getElementById('folderInput'),
+        filesInput: document.getElementById('filesInput'),
+        statusBar: document.getElementById('statusBar'),
+        statusText: document.getElementById('statusText'),
+        gallerySection: document.getElementById('gallerySection'),
+        photoCountBadge: document.getElementById('photoCountBadge'),
+        thumbnailGrid: document.getElementById('thumbnailGrid'),
+        clearAllBtn: document.getElementById('clearAllBtn'),
+        startSlideshowBtn: document.getElementById('startSlideshowBtn'),
+
+        // Modal
+        urlsModal: document.getElementById('urlsModal'),
+        openUrlsModalBtn: document.getElementById('openUrlsModalBtn'),
+        closeUrlsModalBtn: document.getElementById('closeUrlsModalBtn'),
+        urlListInput: document.getElementById('urlListInput'),
+        loadSampleUrlsBtn: document.getElementById('loadSampleUrlsBtn'),
+        importUrlsBtn: document.getElementById('importUrlsBtn'),
+
+        // Slideshow
+        slideshowOverlay: document.getElementById('slideshowOverlay'),
+        layerA: document.getElementById('layerA'),
+        layerB: document.getElementById('layerB'),
+        slideCounter: document.getElementById('slideCounter'),
+        slideCaption: document.getElementById('slideCaption'),
+        exitSlideshowBtn: document.getElementById('exitSlideshowBtn'),
+        prevBtn: document.getElementById('prevBtn'),
+        nextBtn: document.getElementById('nextBtn'),
+        playPauseBtn: document.getElementById('playPauseBtn'),
+        playIcon: document.getElementById('playIcon'),
+        pauseIcon: document.getElementById('pauseIcon'),
+        shuffleBtn: document.getElementById('shuffleBtn'),
+        loopBtn: document.getElementById('loopBtn'),
+        kenBurnsBtn: document.getElementById('kenBurnsBtn'),
+        fitModeBtn: document.getElementById('fitModeBtn'),
+        captionToggleBtn: document.getElementById('captionToggleBtn'),
+        intervalSlider: document.getElementById('intervalSlider'),
+        intervalLabel: document.getElementById('intervalLabel'),
+        fullscreenToggleBtn: document.getElementById('fullscreenToggleBtn'),
+        progressBar: document.getElementById('progressBar'),
+        toast: document.getElementById('toast'),
+      };
+
+      // Utility: Show Toast Message
+      let toastTimeout;
+      function showToast(msg) {
+        els.toast.textContent = msg;
+        els.toast.classList.remove('hidden', 'toast-enter');
+        void els.toast.offsetWidth;
+        els.toast.classList.add('toast-enter');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          els.toast.classList.add('hidden');
+        }, 3200);
+      }
+
+      // Utility: Add Photos and refresh UI
+      function addPhotos(newItems) {
+        if (!newItems.length) return;
+        state.photos.push(...newItems);
+        rebuildPlayOrder();
+        renderGallery();
+        updateStatusBar();
+        showToast(`Loaded ${newItems.length} photo${newItems.length > 1 ? 's' : ''}`);
+      }
+
+      function clearAllPhotos() {
+        state.photos.forEach(p => {
+          if (p.isObjectUrl) URL.revokeObjectURL(p.url);
+        });
+        state.photos = [];
+        state.playOrder = [];
+        state.orderPos = 0;
+        renderGallery();
+        updateStatusBar();
+        showToast('Cleared all photos');
+      }
+
+      function updateStatusBar() {
+        const count = state.photos.length;
+        els.startSlideshowBtn.disabled = count === 0;
+        els.photoCountBadge.textContent = count;
+
+        if (count > 0) {
+          const sampleName = state.photos[0].name;
+          els.statusBar.classList.remove('hidden');
+          els.statusText.textContent = `${count} photo${count > 1 ? 's' : ''} loaded · ${sampleName}${count > 1 ? '…' : ''}`;
+          els.gallerySection.classList.remove('hidden');
+        } else {
+          els.statusBar.classList.add('hidden');
+          els.gallerySection.classList.add('hidden');
+        }
+      }
+
+      function renderGallery() {
+        const fragment = document.createDocumentFragment();
+        state.photos.forEach((photo, idx) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'group relative aspect-square rounded-2xl overflow-hidden glass border border-white/5 hover:border-indigo-500/60 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer';
+          card.title = photo.name;
+
+          const img = document.createElement('img');
+          img.src = photo.url;
+          img.alt = photo.name;
+          img.loading = 'lazy';
+          img.className = 'w-full h-full object-cover transition-transform duration-300 group-hover:scale-105';
+
+          const caption = document.createElement('div');
+          caption.className = 'absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/80 via-black/40 to-transparent opacity-0 group-hover:opacity-100 transition text-left';
+          caption.innerHTML = `<p class="text-[11px] text-white truncate font-medium">${escapeHtml(photo.name)}</p>`;
+
+          card.appendChild(img);
+          card.appendChild(caption);
+          card.addEventListener('click', () => startSlideshow(idx));
+          fragment.appendChild(card);
+        });
+        els.thumbnailGrid.innerHTML = '';
+        els.thumbnailGrid.appendChild(fragment);
+      }
+
+      function escapeHtml(str) {
+        return str.replace(/[&<>"']/g, m => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[m]);
+      }
+
+      // Local File Filtering
+      function processFileList(fileList) {
+        const valid = [];
+        for (const file of fileList) {
+          if (file.type.startsWith('image/') || VALID_EXTENSIONS.test(file.name)) {
+            valid.push({
+              name: file.name,
+              url: URL.createObjectURL(file),
+              isObjectUrl: true
+            });
+          }
+        }
+        if (!valid.length) {
+          showToast('No supported image files found.');
+          return;
+        }
+        valid.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+        addPhotos(valid);
+      }
+
+      els.folderInput.addEventListener('change', (e) => {
+        if (e.target.files?.length) processFileList(e.target.files);
+        e.target.value = '';
+      });
+
+      els.filesInput.addEventListener('change', (e) => {
+        if (e.target.files?.length) processFileList(e.target.files);
+        e.target.value = '';
+      });
+
+      els.clearAllBtn.addEventListener('click', clearAllPhotos);
+
+      // Drag and Drop (supports folders & multiple files)
+      ['dragenter', 'dragover'].forEach(evt => {
+        els.dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          els.dropzone.classList.add('dropzone-active');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(evt => {
+        els.dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          els.dropzone.classList.remove('dropzone-active');
+        });
+      });
+
+      els.dropzone.addEventListener('drop', async (e) => {
+        const items = e.dataTransfer?.items;
+        if (!items) return;
+
+        const collectedFiles = [];
+        const readEntry = (entry) => new Promise((resolve) => {
+          if (entry.isFile) {
+            entry.file((file) => {
+              collectedFiles.push(file);
+              resolve();
+            }, () => resolve());
+          } else if (entry.isDirectory) {
+            const reader = entry.createReader();
+            const readAll = () => {
+              reader.readEntries(async (entries) => {
+                if (!entries.length) return resolve();
+                await Promise.all(entries.map(readEntry));
+                readAll();
+              }, () => resolve());
+            };
+            readAll();
+          } else {
+            resolve();
+          }
+        });
+
+        const entries = [];
+        for (const item of items) {
+          const entry = item.webkitGetAsEntry?.();
+          if (entry) entries.push(entry);
+        }
+
+        if (entries.length) {
+          await Promise.all(entries.map(readEntry));
+          processFileList(collectedFiles);
+        } else if (e.dataTransfer.files?.length) {
+          processFileList(e.dataTransfer.files);
+        }
+      });
+
+      // =========================================================
+      // DIRECT IMAGE URLS MODAL
+      // =========================================================
+      els.openUrlsModalBtn.addEventListener('click', () => {
+        els.urlsModal.classList.remove('hidden');
+      });
+
+      els.closeUrlsModalBtn.addEventListener('click', () => {
+        els.urlsModal.classList.add('hidden');
+      });
+
+      els.urlsModal.addEventListener('click', (e) => {
+        if (e.target === els.urlsModal) els.urlsModal.classList.add('hidden');
+      });
+
+      // Load sample URLs for quick testing
+      els.loadSampleUrlsBtn.addEventListener('click', () => {
+        els.urlListInput.value = [
+          'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1800&q=85',
+          'https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1800&q=85',
+          'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1800&q=85',
+          'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1800&q=85',
+          'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1800&q=85'
+        ].join('\n');
+      });
+
+      // Import Direct URLs
+      els.importUrlsBtn.addEventListener('click', () => {
+        const lines = els.urlListInput.value
+          .split(/\r?\n/)
+          .map(l => l.trim())
+          .filter(l => /^https?:\/\//i.test(l));
+
+        if (!lines.length) {
+          showToast('Please enter at least one valid http(s) image URL.');
+          return;
+        }
+
+        const items = lines.map((url, i) => {
+          let name = `Remote Photo ${i + 1}`;
+          try {
+            const parsed = new URL(url);
+            const seg = parsed.pathname.split('/').filter(Boolean).pop();
+            if (seg) name = decodeURIComponent(seg);
+          } catch (_) {}
+          return { name, url, isObjectUrl: false };
+        });
+
+        addPhotos(items);
+        els.urlsModal.classList.add('hidden');
+      });
+
+      // =========================================================
+      // SLIDESHOW ENGINE
+      // =========================================================
+      function rebuildPlayOrder(preservePhotoIndex = null) {
+        const order = state.photos.map((_, i) => i);
+        if (state.isShuffle) {
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+          }
+        }
+        state.playOrder = order;
+        if (preservePhotoIndex !== null) {
+          const found = state.playOrder.indexOf(preservePhotoIndex);
+          state.orderPos = found >= 0 ? found : 0;
+        } else {
+          state.orderPos = 0;
+        }
+      }
+
+      function startSlideshow(startPhotoIndex = 0) {
+        if (!state.photos.length) return;
+        rebuildPlayOrder(startPhotoIndex);
+        els.slideshowOverlay.classList.remove('hidden');
+        state.isPlaying = true;
+        updatePlayPauseUI();
+        showSlide(state.orderPos);
+        resetControlsTimer();
+        enterFullscreen();
+      }
+
+      function exitSlideshow() {
+        state.isPlaying = false;
+        stopProgressLoop();
+        clearTimeout(state.hideTimer);
+        els.slideshowOverlay.classList.add('hidden');
+        els.slideshowOverlay.classList.remove('controls-hidden');
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+
+      function enterFullscreen() {
+        const el = els.slideshowOverlay;
+        if (!document.fullscreenElement && el.requestFullscreen) {
+          el.requestFullscreen().catch(() => {
+            // Graceful fallback: slideshow already fills fixed viewport
+          });
+        }
+      }
+
+      function toggleFullscreen() {
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else {
+          enterFullscreen();
+        }
+      }
+
+      function showSlide(pos) {
+        if (!state.playOrder.length) return;
+        state.orderPos = pos;
+        const photoIdx = state.playOrder[state.orderPos];
+        const photo = state.photos[photoIdx];
+
+        const nextLayer = state.activeLayer === 'A' ? els.layerB : els.layerA;
+        const prevLayer = state.activeLayer === 'A' ? els.layerA : els.layerB;
+
+        const img = document.createElement('img');
+        img.src = photo.url;
+        img.alt = photo.name;
+        img.style.objectFit = state.fitMode;
+        img.style.setProperty('--slide-duration', `${state.intervalSec + 1}s`);
+
+        if (state.isKenBurns) {
+          state.kenBurnsToggle = !state.kenBurnsToggle;
+          img.className = state.kenBurnsToggle ? 'ken-burns-in' : 'ken-burns-out';
+        }
+
+        nextLayer.innerHTML = '';
+        nextLayer.appendChild(img);
+
+        // Trigger crossfade
+        requestAnimationFrame(() => {
+          nextLayer.classList.add('active');
+          prevLayer.classList.remove('active');
+        });
+
+        state.activeLayer = state.activeLayer === 'A' ? 'B' : 'A';
+
+        // Update HUD
+        els.slideCounter.textContent = `${state.orderPos + 1} / ${state.playOrder.length}`;
+        els.slideCaption.textContent = state.showCaption ? photo.name : '';
+
+        // Reset progress
+        state.elapsedBeforePause = 0;
+        state.slideStartTime = performance.now();
+        if (state.isPlaying) {
+          startProgressLoop();
+        } else {
+          els.progressBar.style.width = '0%';
+        }
+      }
+
+      function nextSlide() {
+        if (!state.playOrder.length) return;
+        if (state.orderPos + 1 < state.playOrder.length) {
+          showSlide(state.orderPos + 1);
+        } else if (state.isLoop) {
+          showSlide(0);
+        } else {
+          pauseSlideshow();
+          els.progressBar.style.width = '100%';
+        }
+      }
+
+      function prevSlide() {
+        if (!state.playOrder.length) return;
+        if (state.orderPos - 1 >= 0) {
+          showSlide(state.orderPos - 1);
+        } else if (state.isLoop) {
+          showSlide(state.playOrder.length - 1);
+        }
+      }
+
+      function pauseSlideshow() {
+        if (!state.isPlaying) return;
+        state.isPlaying = false;
+        state.elapsedBeforePause += performance.now() - state.slideStartTime;
+        stopProgressLoop();
+        updatePlayPauseUI();
+      }
+
+      function resumeSlideshow() {
+        if (state.isPlaying) return;
+        state.isPlaying = true;
+        state.slideStartTime = performance.now();
+        startProgressLoop();
+        updatePlayPauseUI();
+      }
+
+      function togglePlayPause() {
+        if (state.isPlaying) pauseSlideshow();
+        else resumeSlideshow();
+      }
+
+      function updatePlayPauseUI() {
+        els.pauseIcon.classList.toggle('hidden', !state.isPlaying);
+        els.playIcon.classList.toggle('hidden', state.isPlaying);
+      }
+
+      function startProgressLoop() {
+        stopProgressLoop();
+        const durationMs = state.intervalSec * 1000;
+
+        const tick = (now) => {
+          if (!state.isPlaying) return;
+          const elapsed = state.elapsedBeforePause + (now - state.slideStartTime);
+          const pct = Math.min((elapsed / durationMs) * 100, 100);
+          els.progressBar.style.width = `${pct}%`;
+
+          if (elapsed >= durationMs) {
+            nextSlide();
+            return;
+          }
+          state.progressRaf = requestAnimationFrame(tick);
+        };
+        state.progressRaf = requestAnimationFrame(tick);
+      }
+
+      function stopProgressLoop() {
+        if (state.progressRaf) {
+          cancelAnimationFrame(state.progressRaf);
+          state.progressRaf = null;
+        }
+      }
+
+      // Auto-hide controls after 3s of mouse inactivity
+      function resetControlsTimer() {
+        els.slideshowOverlay.classList.remove('controls-hidden');
+        clearTimeout(state.hideTimer);
+        state.hideTimer = setTimeout(() => {
+          if (!els.slideshowOverlay.classList.contains('hidden')) {
+            els.slideshowOverlay.classList.add('controls-hidden');
+          }
+        }, 3000);
+      }
+
+      ['mousemove', 'mousedown', 'touchstart'].forEach(evt => {
+        els.slideshowOverlay.addEventListener(evt, resetControlsTimer, { passive: true });
+      });
+
+      // Controls Listeners
+      els.startSlideshowBtn.addEventListener('click', () => startSlideshow(0));
+      els.exitSlideshowBtn.addEventListener('click', exitSlideshow);
+      els.prevBtn.addEventListener('click', prevSlide);
+      els.nextBtn.addEventListener('click', nextSlide);
+      els.playPauseBtn.addEventListener('click', togglePlayPause);
+      els.fullscreenToggleBtn.addEventListener('click', toggleFullscreen);
+
+      els.shuffleBtn.addEventListener('click', () => {
+        state.isShuffle = !state.isShuffle;
+        const currentPhotoIdx = state.playOrder[state.orderPos];
+        rebuildPlayOrder(currentPhotoIdx);
+        els.shuffleBtn.classList.toggle('bg-indigo-500/20', state.isShuffle);
+        els.shuffleBtn.classList.toggle('text-indigo-300', state.isShuffle);
+        els.shuffleBtn.classList.toggle('text-gray-400', !state.isShuffle);
+        els.slideCounter.textContent = `${state.orderPos + 1} / ${state.playOrder.length}`;
+        showToast(state.isShuffle ? 'Shuffle enabled' : 'Shuffle disabled');
+      });
+
+      els.loopBtn.addEventListener('click', () => {
+        state.isLoop = !state.isLoop;
+        els.loopBtn.classList.toggle('bg-indigo-500/20', state.isLoop);
+        els.loopBtn.classList.toggle('text-indigo-300', state.isLoop);
+        els.loopBtn.classList.toggle('text-gray-400', !state.isLoop);
+      });
+
+      els.kenBurnsBtn.addEventListener('click', () => {
+        state.isKenBurns = !state.isKenBurns;
+        els.kenBurnsBtn.classList.toggle('bg-indigo-500/20', state.isKenBurns);
+        els.kenBurnsBtn.classList.toggle('text-indigo-300', state.isKenBurns);
+        els.kenBurnsBtn.classList.toggle('text-gray-400', !state.isKenBurns);
+        showToast(state.isKenBurns ? 'Ken Burns motion on' : 'Ken Burns motion off');
+      });
+
+      els.fitModeBtn.addEventListener('click', () => {
+        state.fitMode = state.fitMode === 'contain' ? 'cover' : 'contain';
+        els.fitModeBtn.textContent = state.fitMode === 'contain' ? 'Contain' : 'Cover';
+        document.querySelectorAll('.slide-layer img').forEach(img => {
+          img.style.objectFit = state.fitMode;
+        });
+      });
+
+      els.captionToggleBtn.addEventListener('click', () => {
+        state.showCaption = !state.showCaption;
+        els.captionToggleBtn.classList.toggle('bg-indigo-500/20', state.showCaption);
+        els.captionToggleBtn.classList.toggle('text-indigo-300', state.showCaption);
+        els.captionToggleBtn.classList.toggle('text-gray-400', !state.showCaption);
+        const currentPhoto = state.photos[state.playOrder[state.orderPos]];
+        els.slideCaption.textContent = state.showCaption && currentPhoto ? currentPhoto.name : '';
+      });
+
+      els.intervalSlider.addEventListener('input', (e) => {
+        state.intervalSec = Number(e.target.value);
+        els.intervalLabel.textContent = `${state.intervalSec}s`;
+      });
+
+      // Keyboard Shortcuts
+      document.addEventListener('keydown', (e) => {
+        if (els.slideshowOverlay.classList.contains('hidden')) return;
+        resetControlsTimer();
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.key === 'ArrowRight') {
+          nextSlide();
+        } else if (e.key === 'ArrowLeft') {
+          prevSlide();
+        } else if (e.key === 'f' || e.key === 'F') {
+          toggleFullscreen();
+        } else if (e.key === 's' || e.key === 'S') {
+          els.shuffleBtn.click();
+        } else if (e.key === 'Escape') {
+          exitSlideshow();
+        }
+      });
+
+      // Exit overlay if user leaves fullscreen via browser Esc
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && !els.slideshowOverlay.classList.contains('hidden')) {
+          // Keep slideshow running gracefully or allow Esc to exit
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
